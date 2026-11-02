@@ -9,7 +9,7 @@ import pandas as pd
 
 from ..config.schema import ColumnType, TransformationConfig, create_default_config
 from ..excel.reader import ExcelReader
-from ..excel.writer import ExcelWriter, create_sap_template_columns
+from ..excel.writer import ExcelWriter, OutputFormat, create_sap_template_columns
 from .rules import TransformationRules
 
 logger = logging.getLogger(__name__)
@@ -63,12 +63,18 @@ class DataProcessor:
             geschaeftsjahr.source_column = "A"
             geschaeftsjahr.constant_value = None
 
-    def process_file(self, input_path: Path, output_path: Path) -> None:
+    def process_file(
+        self,
+        input_path: Path,
+        output_path: Path,
+        output_format: OutputFormat = OutputFormat.S4HANA,
+    ) -> None:
         """Verarbeitet eine Excel-Datei komplett von Eingabe zu Ausgabe.
 
         Args:
             input_path: Pfad zur Quell-Excel-Datei
             output_path: Pfad für die Ziel-Excel-Datei
+            output_format: Kopfzeilen-Format der Importdatei (Standard: S/4HANA)
 
         Raises:
             ProcessorError: Bei Fehlern in der Verarbeitung
@@ -95,7 +101,7 @@ class DataProcessor:
 
             # 4. Ausgabe schreiben
             logger.info("Schreibe Zieldatei...")
-            writer = ExcelWriter(output_path)
+            writer = ExcelWriter(output_path, output_format=output_format)
             expected_columns = create_sap_template_columns()
             main_df, extra_sheets = self._build_output_sheets(target_df)
 

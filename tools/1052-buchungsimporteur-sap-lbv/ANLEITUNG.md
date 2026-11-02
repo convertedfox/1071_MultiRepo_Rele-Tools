@@ -29,7 +29,9 @@ uv run buchungsimporteur-app
 ```
 
 In der App koennen Sie eine Excel-Datei hochladen, optional eine JSON-Konfiguration
-auswaehlen und die Ausgabedatei direkt herunterladen.
+auswaehlen und die Ausgabedatei direkt herunterladen. Unter **Importstruktur** wählen Sie,
+ob die Kopfzeile im neuen S/4HANA-Format (Standard) oder in der bisherigen Vorlage
+geschrieben wird.
 
 ### Schritt 2: Excel-Datei transformieren
 ```cmd
@@ -56,11 +58,26 @@ uv run buchungsimporteur transform "Buchungen_Januar.xlsx" "SAP_Import_Januar.xl
 - ✅ Fortlaufende Nummerierung und Gruppierung
 - ✅ Alle 38 SAP-Spalten (A bis AL)
 
+### Importstruktur: S/4HANA oder bisherige Vorlage
+Seit der Umstellung auf S/4HANA haben die Spalten der Importdatei neue Bezeichnungen
+(z. B. `BELNR` statt „Belegnummer“, `DMBTR` statt „Betrag Hausw“). Reihenfolge und Inhalte
+der Spalten bleiben gleich.
+
+- **Standard:** S/4HANA-Kopfzeile (`BELNR`, `GJAHR`, `ART`, …)
+- **Bei Bedarf:** bisherige Vorlage (`Belegnummer`, `Geschäftsjahr`, `Zeileart`, …)
+
+Die vollständige Zuordnung steht in der `README.md` unter „Importstruktur“.
+
 ## 🔧 Erweiterte Nutzung
 
 ### Mit ausführlicher Ausgabe (zeigt Details an):
 ```cmd
 uv run buchungsimporteur transform "quelldatei.xlsx" "zieldatei.xlsx" --verbose
+```
+
+### Mit bisheriger Importstruktur (statt S/4HANA):
+```cmd
+uv run buchungsimporteur transform "quelldatei.xlsx" "zieldatei.xlsx" --format legacy
 ```
 
 ### Datei vorab prüfen (ohne zu transformieren):
@@ -80,7 +97,7 @@ uv run buchungsimporteur --help
 |--------------|------------|-------------------|------------|-----------|
 | Vergütung    | 2500.00    | 01.01.2025        | LBV-KA     | Gehalt    |
 
-**Ausgabe (2 Zeilen):**
+**Ausgabe (2 Zeilen, Spaltennamen der bisherigen Vorlage; in S/4HANA: BELNR, ART, SHKZG, HKONT, DMBTR, GrpId):**
 | Belegnummer | Zeileart | Soll/Haben | Hauptbuch | Betrag | GrpId |
 |-------------|----------|------------|-----------|--------|-------|
 | Vergütung   | K        | H          | 440000    | 2500.00| 1     |

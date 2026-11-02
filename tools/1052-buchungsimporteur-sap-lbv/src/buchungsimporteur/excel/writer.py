@@ -2,6 +2,7 @@
 
 import logging
 from decimal import Decimal, InvalidOperation
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -17,16 +18,41 @@ class ExcelWriterError(Exception):
     """Fehler beim Schreiben von Excel-Dateien."""
 
 
+class OutputFormat(str, Enum):
+    """Kopfzeilen-Format der SAP-Importdatei.
+
+    Die Spaltenreihenfolge und -inhalte sind in beiden Formaten identisch,
+    nur die Spaltenbezeichnungen in der Kopfzeile unterscheiden sich.
+    """
+
+    S4HANA = "s4hana"  # Technische Feldnamen (BELNR, GJAHR, ...) ab S/4HANA
+    LEGACY = "legacy"  # Bisherige Bezeichnungen (Belegnummer, Geschäftsjahr, ...)
+
+    @property
+    def label(self) -> str:
+        """Anzeigename für UI und CLI."""
+        return {
+            OutputFormat.S4HANA: "S/4HANA (BELNR, GJAHR, …)",
+            OutputFormat.LEGACY: "Bisherige Vorlage (Belegnummer, Geschäftsjahr, …)",
+        }[self]
+
+
 class ExcelWriter:
     """Schreibt transformierte Daten in Excel-Zielformat."""
 
-    def __init__(self, output_path: Path) -> None:
+    def __init__(
+        self,
+        output_path: Path,
+        output_format: OutputFormat = OutputFormat.S4HANA,
+    ) -> None:
         """Initialisiert den Excel Writer.
 
         Args:
             output_path: Pfad für die Ziel-Excel-Datei
+            output_format: Kopfzeilen-Format der Ausgabe (Standard: S/4HANA)
         """
         self.output_path = output_path
+        self.output_format = OutputFormat(output_format)
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
 
     def write_data(self, df: pd.DataFrame, sheet_name: str = "Buchungsdaten") -> None:
@@ -261,8 +287,23 @@ class ExcelWriter:
                 worksheet.append(row)
 
             self._apply_formatting(worksheet, df)
+            self._apply_header_format(worksheet, df)
 
         workbook.save(self.output_path)
+
+    def _apply_header_format(self, worksheet: Any, df: pd.DataFrame) -> None:
+        """Ersetzt die internen Spaltennamen durch die Bezeichnungen des Zielformats.
+
+        Intern (Transformation, Formatierung) wird immer mit den bisherigen
+        Bezeichnungen gearbeitet; erst die geschriebene Kopfzeile wird umbenannt.
+        """
+        if self.output_format is not OutputFormat.S4HANA:
+            return
+
+        for col_idx, column_name in enumerate(df.columns, 1):
+            header = S4HANA_HEADER_MAPPING.get(str(column_name))
+            if header is not None:
+                worksheet.cell(row=1, column=col_idx).value = header
 
 
 def create_sap_template_columns() -> list[str]:
@@ -311,3 +352,58 @@ def create_sap_template_columns() -> list[str]:
         "Warnungen",
         "Informationen",
     ]
+
+
+def create_s4hana_template_columns() -> list[str]:
+    """Spaltenbezeichnungen der S/4HANA-Importstruktur (Vorlage KU).
+
+    Reihenfolge entspricht 1:1 :func:`create_sap_template_columns` (Spalten A-AL).
+
+    Returns:
+        Liste der technischen SAP-Feldnamen in der korrekten Reihenfolge
+    """
+    return [
+        "BELNR",
+        "GJAHR",
+        "ART",
+        "BUKRS",
+        "BLART",
+        "BUZEI",
+        "REDAT",
+        "BUDAT",
+        "POPER",
+        "XBLNR",
+        "BKTXT",
+        "KUNNR",
+        "LIFNR",
+        "SGTXT",
+        "ZUONR",
+        "ZLSCHL",
+        "ZTERM",
+        "MABER",
+        "GSBER",
+        "MWSKZ",
+        "SHKZG",
+        "DMBTR",
+        "WMWST",
+        "HKONT",
+        "KOSTL",
+        "AUFNR",
+        "POSID",
+        "GEBER",
+        "WAERS",
+        "REF_KEY_1",
+        "GrpId",
+        "Status",
+        "Icon",
+        "Ergebnis",
+        "Zeile",
+        "Fehler",
+        "Warnungen",
+        "Informationen",
+    ]
+
+
+S4HANA_HEADER_MAPPING: dict[str, str] = dict(
+    zip(create_sap_template_columns(), create_s4hana_template_columns(), strict=True)
+)

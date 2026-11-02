@@ -11,6 +11,7 @@ from rich.logging import RichHandler
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
 from .config.schema import TransformationConfig
+from .excel.writer import OutputFormat
 from .transform.processor import DataProcessor, ProcessorError
 
 # Setup Rich Console
@@ -58,6 +59,12 @@ def transform(
     force: bool = typer.Option(
         False, "--force", "-f", help="Überschreibe Zieldatei ohne Nachfrage"
     ),
+    output_format: OutputFormat = typer.Option(
+        OutputFormat.S4HANA,
+        "--format",
+        help="Kopfzeilen-Format: s4hana (BELNR, GJAHR, …) oder legacy (bisherige Vorlage)",
+        case_sensitive=False,
+    ),
 ) -> None:
     """Transformiert Excel-Quelldaten in SAP LBV Buchungsformat.
 
@@ -68,6 +75,8 @@ def transform(
         buchungsimporteur input.xlsx output.xlsx --config custom_config.json
 
         buchungsimporteur input.xlsx output.xlsx --verbose --force
+
+        buchungsimporteur input.xlsx output.xlsx --format legacy
     """
     setup_logging(verbose)
     logger = logging.getLogger(__name__)
@@ -116,7 +125,7 @@ def transform(
 
             # Verarbeite Datei
             progress.update(task, description=f"Verarbeite {input_file.name}...")
-            processor.process_file(input_file, output_file)
+            processor.process_file(input_file, output_file, output_format)
 
             progress.update(task, description="✅ Transformation abgeschlossen")
 
@@ -124,6 +133,7 @@ def transform(
         rprint("[green]✅ Transformation erfolgreich abgeschlossen!")
         rprint(f"[green]📄 Eingabe: {input_file}")
         rprint(f"[green]📄 Ausgabe: {output_file}")
+        rprint(f"[green]🧾 Format: {output_format.label}")
 
         if output_file.exists():
             size_mb = output_file.stat().st_size / (1024 * 1024)

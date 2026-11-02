@@ -23,6 +23,7 @@ from buchungsimporteur.config.schema import (  # noqa: E402
     create_default_config,
 )
 from buchungsimporteur.excel.reader import ExcelReader  # noqa: E402
+from buchungsimporteur.excel.writer import OutputFormat  # noqa: E402
 from buchungsimporteur.transform.processor import (  # noqa: E402
     DataProcessor,
     ProcessorError,
@@ -86,10 +87,11 @@ def _run_transform(
     input_path: Path,
     output_name: str,
     config: TransformationConfig | None,
+    output_format: OutputFormat = OutputFormat.S4HANA,
 ) -> bytes:
     processor = DataProcessor(config)
     output_path = input_path.parent / output_name
-    processor.process_file(input_path, output_path)
+    processor.process_file(input_path, output_path, output_format)
     return output_path.read_bytes()
 
 
@@ -261,7 +263,17 @@ def main() -> None:
                 f"Rest {_to_ddmmyyyy(st.session_state['buchungsdatum_rest'])}"
             )
 
-            st.subheader("Ausgabename")
+            st.subheader("Ausgabe")
+            output_format = st.radio(
+                "Importstruktur",
+                options=list(OutputFormat),
+                format_func=lambda fmt: fmt.label,
+                horizontal=True,
+                help=(
+                    "Spalten und Inhalte sind identisch, nur die Kopfzeile "
+                    "unterscheidet sich. Ab S/4HANA gelten die technischen Feldnamen."
+                ),
+            )
             output_name = st.text_input("Ausgabedateiname", value=default_output)
 
             st.subheader("Transformation")
@@ -281,7 +293,7 @@ def main() -> None:
                     )
                     safe_output_name = _sanitize_filename(output_name, default_output)
                     output_bytes = _run_transform(
-                        input_path, safe_output_name, runtime_config
+                        input_path, safe_output_name, runtime_config, output_format
                     )
                 except ProcessorError as exc:
                     st.session_state["transform_error"] = f"Transformation fehlgeschlagen: {exc}"

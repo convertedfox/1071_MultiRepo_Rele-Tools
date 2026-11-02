@@ -94,16 +94,25 @@ def transform_input_excel(
     output_name: str,
     besoldung_date: date,
     rest_date: date,
+    output_format: str = "s4hana",
 ) -> BinaryArtifact:
     register_tool_import_paths(ToolKey.IMPORT_1052)
 
     try:
         from buchungsimporteur.config.schema import create_default_config  # type: ignore  # noqa: I001
+        from buchungsimporteur.excel.writer import OutputFormat  # type: ignore
         from buchungsimporteur.transform.processor import DataProcessor  # type: ignore
         from buchungsimporteur.transform.processor import ProcessorError  # type: ignore
     except Exception as exc:
         raise ToolIntegrationError(
             "1052-Transformation konnte nicht geladen werden."
+        ) from exc
+
+    try:
+        resolved_format = OutputFormat(output_format)
+    except ValueError as exc:
+        raise ToolIntegrationError(
+            f"Unbekanntes Ausgabeformat: {output_format}"
         ) from exc
 
     config = create_default_config().model_copy(deep=True)
@@ -121,7 +130,7 @@ def transform_input_excel(
         output_path = temp_root / safe_output_name
         processor = DataProcessor(config)
         try:
-            processor.process_file(input_path, output_path)
+            processor.process_file(input_path, output_path, resolved_format)
         except ProcessorError as exc:
             raise ToolIntegrationError(f"Transformation fehlgeschlagen: {exc}") from exc
         except Exception as exc:
@@ -134,6 +143,20 @@ def transform_input_excel(
         payload=output_payload,
         mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
+
+
+def get_output_formats() -> dict[str, str]:
+    """Liefert die verfügbaren Importstrukturen als {Wert: Anzeigename}."""
+    register_tool_import_paths(ToolKey.IMPORT_1052)
+
+    try:
+        from buchungsimporteur.excel.writer import OutputFormat  # type: ignore
+    except Exception as exc:
+        raise ToolIntegrationError(
+            "1052-Toolmodul konnte nicht importiert werden."
+        ) from exc
+
+    return {fmt.value: fmt.label for fmt in OutputFormat}
 
 
 def _write_temp_file(tmp_dir: Path, name: str, payload: bytes) -> Path:

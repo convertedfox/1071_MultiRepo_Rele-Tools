@@ -48,6 +48,31 @@ def _extract_periods_from_filename(filename: str):
         return None, None
 
 
+# Kassenzeichen + Erstattungszeitraum,
+# z.B. "2350119018139 Erst.: 09/2026 A + 10/2026 B".
+# Die Abstände variieren je nach Schreiben (z.B. "A +10/2026 B" bei
+# Abrechnungsstelle 7003), daher sind Leerzeichen um "+" und nach "Erst.:" optional.
+PATTERN_VERWENDUNGSZWECK = re.compile(
+    r"\d{13}\s+Erst\.:\s*\d{2}/\d{4}\s*[A-Z]\s*\+\s*\d{2}/\d{4}\s*[A-Z]"
+)
+
+
+def extract_verwendungszweck(text: str) -> str:
+    """
+    Sucht den Verwendungszweck (Kassenzeichen + Erstattungszeitraum) im PDF-Text.
+
+    Abstände werden vereinheitlicht ("Erst.: MM/YYYY A + MM/YYYY B"), damit der Text
+    unabhängig vom Layout des Schreibens gleich aussieht. Gibt "" zurück, wenn nichts
+    gefunden wird.
+    """
+    match = PATTERN_VERWENDUNGSZWECK.search(text)
+    if not match:
+        return ""
+    value = re.sub(r"\s+", " ", match.group(0))
+    value = re.sub(r"Erst\.:\s*", "Erst.: ", value)
+    return re.sub(r"\s*\+\s*", " + ", value)
+
+
 def extract_data(pdf_path):
     """
     Öffnet deine einzelne PDF, extrahiert das Datum des Anschreibens und die Tabelleneinträge,
@@ -119,13 +144,9 @@ def extract_data(pdf_path):
         print(f"Standort: {standort if standort else 'Nicht gefunden'}")
 
         # Verwendungszweck finden
-        pattern_verwendungszweck = (
-            r"\d{13}\s+Erst\.\:\s+\d{2}/\d{4}\s*[A-Z]\s+\+\s+\d{2}/\d{4}\s*[A-Z]"
-        )
-        verwendungszweck_match = re.search(pattern_verwendungszweck, text)
-        verwendungszweck = (
-            verwendungszweck_match.group(0) if verwendungszweck_match else ""
-        )
+        verwendungszweck = extract_verwendungszweck(text)
+        if not verwendungszweck:
+            print(f"Warnung: Verwendungszweck nicht gefunden in {pdf_path}")
 
         # Füge Metadaten zu allen Zeilen hinzu
         source_filename = os.path.basename(pdf_path)

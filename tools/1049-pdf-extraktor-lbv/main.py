@@ -73,6 +73,37 @@ def extract_verwendungszweck(text: str) -> str:
     return re.sub(r"\s*\+\s*", " + ", value)
 
 
+_LETTER_DATE = r"\d{2}\.\d{2}\.\d{4}"
+_LABELED_LETTER_DATE = re.compile(rf"\bDatum\s*:\s*({_LETTER_DATE})\b")
+_ANY_LETTER_DATE = re.compile(rf"\b({_LETTER_DATE})\b")
+# Zahlungsziel ("... bis zum 15.01.2026 auf das Konto ...") ist nie das Briefdatum
+_PAYMENT_DEADLINE_PREFIX = re.compile(
+    r"\b(?:bis(?:\s+zum)?|spätestens(?:\s+am)?|zahlbar(?:\s+bis)?|fällig(?:\s+am)?)\s*$",
+    re.IGNORECASE,
+)
+
+
+def extract_letter_date(text: str) -> str | None:
+    """Ermittelt das Datum des Anschreibens (TT.MM.JJJJ), nicht das Zahlungsziel.
+
+    Reihenfolge:
+        1. Explizit beschriftetes "Datum: TT.MM.JJJJ".
+        2. Erstes Datum, dem kein Zahlungsziel-Hinweis ("bis zum", "fällig am", ...)
+           vorausgeht.
+    Gibt None zurück, wenn nur Zahlungsziele oder gar keine Datumsangaben gefunden
+    werden.
+    """
+    labeled = _LABELED_LETTER_DATE.search(text)
+    if labeled:
+        return labeled.group(1)
+
+    for match in _ANY_LETTER_DATE.finditer(text):
+        prefix = text[max(0, match.start() - 40) : match.start()]
+        if not _PAYMENT_DEADLINE_PREFIX.search(prefix):
+            return match.group(1)
+    return None
+
+
 def extract_data(pdf_path):
     """
     Öffnet deine einzelne PDF, extrahiert das Datum des Anschreibens und die Tabelleneinträge,
@@ -86,13 +117,11 @@ def extract_data(pdf_path):
                 text += page.extract_text() + "\n"
             print(f"\n=== Verarbeite: {os.path.basename(pdf_path)} ===")
 
-        # Datum des Anschreibens extrahieren (z.B. '05.09.2024')
-        date_match = re.search(r"\b(\d{2}\.\d{2}\.\d{4})\b", text)
-        if not date_match:
+        # Datum des Anschreibens extrahieren (z.B. '05.09.2024'), nicht das Zahlungsziel
+        letter_date = extract_letter_date(text)
+        if letter_date is None:
             print(f"Warnung: Datum des Anschreibens nicht gefunden in {pdf_path}")
-            letter_date = None
         else:
-            letter_date = date_match.group(1)
             print(f"Datum gefunden: {letter_date}")
 
         # VERBESSERTE Tabelleneinträge-Extraktion

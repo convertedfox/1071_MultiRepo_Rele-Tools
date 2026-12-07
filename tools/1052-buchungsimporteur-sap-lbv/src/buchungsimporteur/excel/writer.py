@@ -1,6 +1,7 @@
 """Excel-Datei Writer für Zielformat."""
 
 import logging
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from pathlib import Path
@@ -143,6 +144,9 @@ class ExcelWriter:
 
                 # Datumsformatierung
                 if column_name in date_columns:
+                    date_value = self._to_excel_date(cell.value)
+                    if date_value is not None:
+                        cell.value = date_value
                     cell.number_format = "DD.MM.YYYY"
 
                 # Zahlenformatierung
@@ -161,6 +165,25 @@ class ExcelWriter:
                 # Text rechtsbündig für bestimmte Felder
                 if column_name in ["Belegnummer", "Buchungskreis", "Kreditor"]:
                     cell.alignment = Alignment(horizontal="right")
+
+    def _to_excel_date(self, value: Any) -> date | None:
+        """Konvertiert Datumstexte (DD.MM.YYYY) in echte Excel-Datumswerte.
+
+        SAP erwartet im Upload echte Datumszellen; Text wie "29.12.2025"
+        würde trotz Zahlenformat als Text übernommen.
+        """
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+        if not isinstance(value, str) or not value.strip():
+            return None
+
+        try:
+            return datetime.strptime(value.strip(), "%d.%m.%Y").date()
+        except ValueError:
+            logger.warning("Konnte Datum '%s' nicht als Excel-Datum schreiben", value)
+            return None
 
     def _to_excel_decimal(self, value: Any) -> float | None:
         """Konvertiert Zellenwerte in echte numerische Excel-Dezimalwerte."""
